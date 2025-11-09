@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes"/>
+  <title>Faire-part Mariage - Réaliste 3D</title>
+  <style>
+    @page { size: 12cm 12cm; margin: 0; }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: 'Georgia', serif;
+      background: #f9f5f0;
+      min-height: 100vh;
+      padding: 20px;
+      overflow: auto;
+      position: relative;
+    }
+
+    .scroll-container {
+      width: 100%;
+      overflow-x: auto;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      white-space: nowrap;
+    }
+
+    .inner-container {
+      min-width: 1816px;
+      width: 1816px;
+      min-height: 100vh;
+      position: relative;
+      margin: 0 auto;
+      text-align: center;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .faire-part-container {
+      width: 454px;
+      height: 454px;
+      position: relative;
+      perspective: 1500px;
+      cursor: pointer;
+      z-index: 10;
+      display: inline-block;
+      margin: 0 auto;
+    }
+
+    #petalContainer {
+      position: fixed;
+      top: 0; left: 0;
+      width: 100vw;
+      height: 100vh;
+      pointer-events: none;
+      z-index: 9999;
+    }
+
+    .carte-base {
+      width: 100%;
+      height: 100%;
+      position: absolute;
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.15);
+      z-index: 1;
+    }
+    .face-base {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+      background-size: cover;
+      background-position: center;
+      border-radius: 12px;
+    }
+    .recto-base { background-image: url('images/carte-recto.jpg'); z-index: 2; }
+    .verso-base { background-image: url('images/carte-verso.jpg'); opacity: 0; transition: opacity 2s ease; z-index: 3; }
+    .verso-visible { opacity: 1; }
+
+    .pan {
+      width: 227px;
+      height: 454px;
+      position: absolute;
+      top: 0;
+      transform-style: preserve-3d;
+      transition: transform 2s cubic-bezier(0.68, -0.55, 0.27, 1.55);
+      z-index: 10;
+    }
+    .pan-gauche { left: 0; transform-origin: left center; }
+    .pan-droit { right: 0; transform-origin: right center; }
+    .pan.ouvert { transform: rotateY(-180deg); }
+    .pan-droit.ouvert { transform: rotateY(180deg); }
+
+    .pan-face {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+      backface-visibility: hidden;
+      background-size: cover;
+      background-position: center;
+      border-radius: 12px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+    }
+
+    .pan-gauche .recto { background-image: url('images/pan-gauche-recto.jpg'); }
+    .pan-gauche .verso { background-image: url('images/pan-gauche-verso.jpg'); transform: rotateY(180deg); }
+    .pan-droit .recto { background-image: url('images/pan-droit-recto.jpg'); }
+    .pan-droit .verso { background-image: url('images/pan-droit-verso.jpg'); transform: rotateY(180deg); }
+
+    .petal {
+      position: absolute;
+      width: 18px;
+      height: 24px;
+      background: radial-gradient(circle at 30% 30%, #fff, #ffb6c1);
+      border-radius: 60% 40% 60% 40%;
+      pointer-events: none;
+      animation: fall linear forwards;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+      opacity: 1;
+    }
+    @keyframes fall {
+      0% { transform: translateY(-100vh) rotate(0deg) scale(1); opacity: 1; }
+      50% { transform: translateY(50vh) rotate(360deg) scale(1.1); opacity: 1; }
+      100% { transform: translateY(120vh) rotate(720deg) scale(0.8); opacity: 0.7; }
+    }
+
+    @media (max-width: 768px) {
+      .inner-container {
+        min-width: 320vw;
+        width: 320vw;
+      }
+      .faire-part-container {
+        width: 80vw;
+        height: 80vw;
+      }
+      .pan { width: 40vw; height: 80vw; }
+    }
+  </style>
+</head>
+<body>
+
+  <div id="petalContainer"></div>
+
+  <div class="scroll-container" id="scrollContainer">
+    <div class="inner-container">
+      <div class="faire-part-container" id="container">
+        <div class="carte-base" id="carteBase">
+          <div class="face-base recto-base"></div>
+          <div class="face-base verso-base" id="verso"></div>
+        </div>
+        <div class="pan pan-gauche" id="panGauche">
+          <div class="pan-face recto"></div>
+          <div class="pan-face verso"></div>
+        </div>
+        <div class="pan pan-droit" id="panDroit">
+          <div class="pan-face recto"></div>
+          <div class="pan-face verso"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <audio id="pageTurnSound" preload="auto">
+    <source src="sounds/page-turn.mp3" type="audio/mpeg">
+  </audio>
+
+  <script>
+    let etat = 0;
+    const verso = document.getElementById('verso');
+    const panGauche = document.getElementById('panGauche');
+    const panDroit = document.getElementById('panDroit');
+    const pageTurnSound = document.getElementById('pageTurnSound');
+    const petalContainer = document.getElementById('petalContainer');
+    const scrollContainer = document.getElementById('scrollContainer');
+
+    function createPetal() {
+      const petal = document.createElement('div');
+      petal.classList.add('petal');
+      petal.style.left = Math.random() * 100 + 'vw';
+      const duration = 1.5 + Math.random() * 2.5;
+      petal.style.animationDuration = duration + 's';
+      const size = 12 + Math.random() * 12;
+      petal.style.width = size + 'px';
+      petal.style.height = (size * 1.3) + 'px';
+      petal.style.transform = `rotate(${Math.random() * 360}deg)`;
+      const isWhite = Math.random() > 0.6;
+      petal.style.background = isWhite 
+        ? 'radial-gradient(circle at 30% 30%, #fff, #f8f8f8)' 
+        : 'radial-gradient(circle at 30% 30%, #fff, #ffb6c1)';
+      petalContainer.appendChild(petal);
+      setTimeout(() => petal.remove(), duration * 1000);
+    }
+
+    function startPetalRain() {
+      const petalCount = 320;
+      let count = 0;
+      const interval = setInterval(() => {
+        if (count >= petalCount) {
+          clearInterval(interval);
+          return;
+        }
+        createPetal();
+        count++;
+      }, 60);
+    }
+
+    // RECENTRAGE HORIZONTAL + VERTICAL
+    function centerOnOpen() {
+      const containerWidth = scrollContainer.scrollWidth;
+      const viewportWidth = window.innerWidth;
+      const targetX = (containerWidth - viewportWidth) / 2;
+
+      const containerHeight = scrollContainer.scrollHeight;
+      const viewportHeight = window.innerHeight;
+      const targetY = (containerHeight - viewportHeight) / 2;
+
+      scrollContainer.scrollTo({
+        left: targetX,
+        top: targetY,
+        behavior: 'smooth'
+      });
+    }
+
+    // CENTRAGE DÈS LE CHARGEMENT
+    window.addEventListener('load', () => {
+      setTimeout(centerOnOpen, 100); // Après le rendu
+    });
+
+    // CENTRAGE AU CLIC
+    document.getElementById('container').addEventListener('click', () => {
+      etat = (etat + 1) % 3;
+
+      if (etat === 0) {
+        panGauche.classList.remove('ouvert');
+        panDroit.classList.remove('ouvert');
+        verso.classList.remove('verso-visible');
+      }
+      else if (etat === 1) {
+        panGauche.classList.add('ouvert');
+        panDroit.classList.add('ouvert');
+        verso.classList.remove('verso-visible');
+        pageTurnSound.currentTime = 0;
+        pageTurnSound.play().catch(() => {});
+        startPetalRain();
+        setTimeout(centerOnOpen, 100);
+      }
+      else if (etat === 2) {
+        verso.classList.add('verso-visible');
+      }
+    });
+  </script>
+</body>
+</html>
